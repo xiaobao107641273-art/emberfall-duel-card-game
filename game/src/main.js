@@ -2,7 +2,7 @@
 // deterministic screenshot states, and the ladder between Keepers.
 import { newDuel, playCard, endPlayerTurn, startDuel, burst, pushFloater, rollRelicChoices } from './duel.js';
 import { render, cardRects, W, H } from './render.js';
-import { SUITS, KEEPERS } from './config.js';
+import { SUITS, KEEPERS, weatherForTurn } from './config.js';
 import { ensureAudio, soundPlay, soundHit, soundGuard, soundWin, soundLoss } from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -176,17 +176,19 @@ function stageShot(name) {
     const pick = (cardName) => pool.find((c) => c.name === cardName);
     state.storm = 'leaf';
     state.turn = 4;
+    state.weather = weatherForTurn(4); // Tide Surge: no damage shift, lethal math stays exact
     state.player.life = 31; state.player.shield = 6;
     state.player.energy = 4; state.player.maxEnergy = 6;
     state.foe.life = 12; state.foe.shield = 4; // Emberfall: 9+4 chain+3 storm=16, through shield exactly 12
     state.foe.energy = 2; state.foe.maxEnergy = 6;
     state.score = 640;
-    state.relics = ['glass', 'bell', 'ash'];
+    state.relics = ['glass', 'thorn', 'ash'];
     state.player.chainSuit = 'ember'; state.player.chainCount = 2; state.player.bestChain = 2;
-    state.player.hand = [pick('Emberfall'), pick('Ash Siphon'), pick('Briar Wall'), pick('Crystal Lancer'), pick('Kindle Saint')];
+    state.player.lastPower = 12; // Canyon Echo will repeat the 12
+    state.player.hand = [pick('Emberfall'), pick('Cinder Hex'), pick('Canyon Echo'), pick('Briar Ward'), pick('Kindle Saint')];
     const foePool = state.foe.deck.concat(state.foe.hand);
     const fpick = (cardName) => foePool.find((c) => c.name === cardName);
-    state.foe.hand = [fpick('The Deluge'), fpick('Granite Oath'), fpick('Thorn Wolf'), fpick('Moonlit Bath'), fpick('Rain Needle')];
+    state.foe.hand = [fpick('The Deluge'), fpick('Grave Hex'), fpick('Mirror Ward'), fpick('Moonlit Bath'), fpick('Thorn Wolf')];
     state.table = [
       { card: pick('Cinder Spark'), by: 'player', born: performance.now() },
       { card: pick('Ember Fox'), by: 'player', born: performance.now() },
@@ -200,30 +202,30 @@ function stageShot(name) {
     state.banner = '';
     state.bannerUntil = performance.now() + 60000;
     state.selected = 0;
-    state.player.deck = state.player.deck.slice(0, 41);
+    state.player.deck = state.player.deck.slice(0, 89);
     state.player.discard = state.table.map((e) => e.card);
-    state.foe.deck = state.foe.deck.slice(0, 43);
+    state.foe.deck = state.foe.deck.slice(0, 91);
     pushFloater(state, state.foe, '−12 lanterns', '#ff7a59');
     burst(state, 720, 350, '#ffb347', 30);
   } else if (name === 'win') {
-    // Ossa falls; the relic draft is the reward screen.
-    state.keeperIndex = 2; state.keeper = KEEPERS[2];
-    state.turn = 6; state.score = 2480;
-    state.relics = ['lens', 'glass'];
-    state.relicChoices = ['ash', 'chain', 'coil'];
-    state.player.life = 23; state.player.damageDealt = 61; state.player.bestChain = 4;
-    state.foe.life = 0; state.foe.maxLife = KEEPERS[2].life;
-    state.player.deck = state.player.deck.slice(0, 38);
-    state.foe.deck = state.foe.deck.slice(0, 40);
+    // Corin falls; the relic draft is the reward screen.
+    state.keeperIndex = 5; state.keeper = KEEPERS[5];
+    state.turn = 7; state.score = 4120;
+    state.relics = ['lens', 'glass', 'thorn', 'ash', 'coil'];
+    state.relicChoices = ['mirror', 'hexpin', 'crownshard'];
+    state.player.life = 27; state.player.damageDealt = 84; state.player.bestChain = 4;
+    state.foe.life = 0; state.foe.maxLife = KEEPERS[5].life;
+    state.player.deck = state.player.deck.slice(0, 82);
+    state.foe.deck = state.foe.deck.slice(0, 84);
     state.screen = 'relic';
   } else if (name === 'loss') {
-    state.keeperIndex = 4; state.keeper = KEEPERS[4];
-    state.turn = 9; state.score = 3720;
-    state.relics = ['lens', 'glass', 'ash'];
-    state.player.life = 0; state.player.damageDealt = 48; state.player.bestChain = 3;
-    state.foe.life = 18; state.foe.maxLife = KEEPERS[4].life;
-    state.player.deck = state.player.deck.slice(0, 34);
-    state.foe.deck = state.foe.deck.slice(0, 36);
+    state.keeperIndex = 7; state.keeper = KEEPERS[7];
+    state.turn = 10; state.score = 5980;
+    state.relics = ['lens', 'glass', 'ash', 'mirror', 'coil', 'chain', 'thorn'];
+    state.player.life = 0; state.player.damageDealt = 71; state.player.bestChain = 4;
+    state.foe.life = 14; state.foe.maxLife = KEEPERS[7].life;
+    state.player.deck = state.player.deck.slice(0, 78);
+    state.foe.deck = state.foe.deck.slice(0, 80);
     state.screen = 'loss';
   }
 }

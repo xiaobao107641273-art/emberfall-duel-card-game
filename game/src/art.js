@@ -1,7 +1,8 @@
-// Procedural card illustration + Keeper portraits. Every one of the 72
-// cards gets its own scene: a layered backdrop (disc, ridge line, drifting
-// motes) and a silhouette emblem chosen from the card's name, so no two
-// cards in a hand read as the same picture at thumbnail size.
+// Procedural card illustration + Keeper portraits. Every one of the 96
+// cards gets its own scene: a layered backdrop (disc, god-rays, ridge
+// lines, foreground silhouettes, drifting motes) and a silhouette emblem
+// chosen from the card's name, so no two cards in a hand read as the same
+// picture at thumbnail size.
 import { SUITS } from './config.js';
 
 function hash(n) {
@@ -11,14 +12,15 @@ function hash(n) {
 }
 
 const EMBLEM = [
-  [/fox|wolf|hound|stag|imp/, 'beast'], [/ox|ram|titan|golem|boulderback|matriarch/, 'horned'],
+  [/hex/, 'hex'], [/echo/, 'echo'], [/ward/, 'shield'],
+  [/fox|wolf|hound|stag|imp|giant|colossus/, 'beast'], [/ox|ram|titan|golem|boulderback|matriarch/, 'horned'],
   [/serpent|leviathan|riptide|siphon|maw/, 'serpent'], [/crown/, 'crown'],
   [/wall|aegis|oath|guard/, 'shield'], [/dagger|lancer|needle|jab|lash|knife|edge|dart|slinger|toss/, 'blade'],
-  [/wave|bath|bottle|bell|deluge|maelstrom|foam|coral|brine|current|pearl/, 'wave'],
-  [/saint|medic|shrine|reader|courier|runner|keeper|sage|diver/, 'figure'],
+  [/wave|bath|bottle|bell|deluge|maelstrom|foam|coral|brine|current|pearl|harbour|drowning/, 'wave'],
+  [/saint|medic|shrine|reader|courier|runner|keeper|sage|diver|thief|prospector|cartographer|mother|heartfire|firefly/, 'figure'],
   [/phoenix|emberfall|spark|kindle/, 'phoenix'],
-  [/ambush|briar|fern|vine|canopy|verdant|seed|moss|thorn|heartwood|grove|acorn|petal|pollen|kelp|world tree/, 'tree'],
-  [/crystal|fault|granite|quarry|pebble|worldspine|mountain|obsidian|amethyst|slate|gravel|runestone/, 'crystal'],
+  [/ambush|briar|fern|vine|canopy|verdant|seed|moss|thorn|heartwood|grove|acorn|petal|pollen|kelp|world tree|ancient/, 'tree'],
+  [/crystal|fault|granite|quarry|pebble|worldspine|mountain|obsidian|amethyst|slate|gravel|runestone|grave|spring/, 'crystal'],
   [/debt|magma|coal|forge|ash|cinder|kiln|slag|hearth|wildfire|sunfall|flare|quake|drift|step/, 'flame'],
 ];
 
@@ -169,6 +171,37 @@ function emblem(ctx, kind, s, ink, lite) {
     }
     ctx.strokeStyle = lite; ctx.lineWidth = s * 0.07;
     ctx.beginPath(); ctx.moveTo(0, -1.05 * s); ctx.lineTo(0, 0.85 * s); ctx.stroke();
+  } else if (kind === 'hex') {
+    // A curse pin through a ring: the drain made visible.
+    ctx.lineWidth = s * 0.16;
+    ctx.beginPath(); ctx.arc(0, 0.05 * s, 0.62 * s, 0, Math.PI * 2); ctx.stroke();
+    ctx.save(); ctx.rotate(0.7);
+    ctx.beginPath();
+    ctx.moveTo(0, -1.15 * s); ctx.lineTo(0.16 * s, -0.2 * s);
+    ctx.lineTo(0.07 * s, 0.95 * s); ctx.lineTo(-0.07 * s, 0.95 * s);
+    ctx.lineTo(-0.16 * s, -0.2 * s); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = lite;
+    ctx.beginPath(); ctx.arc(0, 0.05 * s, 0.17 * s, 0, Math.PI * 2); ctx.fill();
+    for (const [dx, dy] of [[-0.85, -0.7], [0.85, -0.55], [-0.8, 0.75], [0.82, 0.8]]) {
+      ctx.beginPath(); ctx.arc(dx * s, dy * s, 0.09 * s, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === 'echo') {
+    // Concentric sound rings around a struck bell.
+    for (const [r, alpha] of [[0.95, 0.35], [0.68, 0.6], [0.42, 0.9]]) {
+      ctx.globalAlpha = alpha; ctx.lineWidth = s * 0.13;
+      ctx.beginPath(); ctx.arc(0, 0, r * s, Math.PI * 0.65, Math.PI * 1.85); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * s, -Math.PI * 0.35, Math.PI * 0.85); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.beginPath(); // bell
+    ctx.moveTo(-0.34 * s, 0.42 * s);
+    ctx.quadraticCurveTo(-0.3 * s, -0.35 * s, 0, -0.48 * s);
+    ctx.quadraticCurveTo(0.3 * s, -0.35 * s, 0.34 * s, 0.42 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = lite;
+    ctx.beginPath(); ctx.arc(0, 0.58 * s, 0.13 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -0.62 * s, 0.1 * s, 0, Math.PI * 2); ctx.fill();
   } else { // flame
     for (const [dx, h, w] of [[0, 1.12, 0.55], [-0.48, 0.7, 0.36], [0.48, 0.82, 0.4]]) {
       ctx.beginPath();
@@ -207,6 +240,16 @@ export function drawCardArt(ctx, card, x, y, w, h) {
   ctx.globalAlpha = 0.28;
   ctx.beginPath(); ctx.arc(discX, discY, discR * 1.7, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1;
+  // god-rays fanning from the disc
+  ctx.save();
+  ctx.translate(discX, discY);
+  ctx.fillStyle = 'rgba(255,248,230,0.13)';
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + hash(id * 41) * 0.7;
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.arc(0, 0, w * 1.15, a, a + 0.13); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
   // ridge silhouettes, two depths
   for (const [depth, alpha] of [[0.62, 0.35], [0.78, 0.6]]) {
     ctx.fillStyle = `rgba(10,14,30,${alpha})`;
@@ -237,6 +280,19 @@ export function drawCardArt(ctx, card, x, y, w, h) {
   ctx.save(); ctx.translate(cx, cy);
   emblem(ctx, emblemFor(card), s, 'rgba(12,16,34,0.92)', suit.lite);
   ctx.restore();
+  // foreground grass / shard silhouettes along the bottom edge
+  ctx.fillStyle = 'rgba(6,9,20,0.85)';
+  for (let i = 0; i < 11; i++) {
+    const bx = x + (i / 10) * w + (hash(id * 53 + i * 7) - 0.5) * 8;
+    const bh = h * (0.1 + hash(id * 59 + i * 11) * 0.16);
+    ctx.beginPath();
+    ctx.moveTo(bx - 5, y + h); ctx.lineTo(bx, y + h - bh); ctx.lineTo(bx + 5, y + h);
+    ctx.closePath(); ctx.fill();
+  }
+  // vignette so the emblem pops
+  const vg = ctx.createRadialGradient(x + w / 2, y + h / 2, h * 0.3, x + w / 2, y + h / 2, w * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(4,6,14,0.38)');
+  ctx.fillStyle = vg; ctx.fillRect(x, y, w, h);
   ctx.restore();
 }
 
@@ -245,6 +301,9 @@ const KEEPER_LOOK = [
   { hood: '#0d4a6e', trim: '#a5e3ff', skin: '#e8b48c', crest: 'wave' },
   { hood: '#14532d', trim: '#a7f3c9', skin: '#e8b48c', crest: 'tree' },
   { hood: '#3b2f5e', trim: '#d8c9ff', skin: '#d9a37e', crest: 'crown' },
+  { hood: '#155e63', trim: '#b8f1ff', skin: '#f0c297', crest: 'shield' },
+  { hood: '#5e4a12', trim: '#ffd76a', skin: '#d9a37e', crest: 'hex' },
+  { hood: '#2e2450', trim: '#c9b8ff', skin: '#e8b48c', crest: 'echo' },
   { hood: '#4a1020', trim: '#ff8a70', skin: '#f0c297', crest: 'crown' },
 ];
 const PLAYER_LOOK = { hood: '#0e5c46', trim: '#ffd76a', skin: '#f0c297', crest: 'lantern' };
@@ -291,16 +350,16 @@ export function drawPortrait(ctx, who, cx, cy, r, mood = 'calm', t = 0) {
   // hood shadow crescent
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
   ctx.beginPath(); ctx.ellipse(cx, cy - r * 0.34, r * 0.34, r * 0.2, 0, Math.PI, Math.PI * 2); ctx.fill();
-  // beard for Brann / Vorn, circlet for Sella / Ossa / Thessa
-  if (who === 0 || who === 3) {
-    ctx.fillStyle = who === 0 ? '#5a3a22' : '#cfd4e6';
+  // beard for Brann / Vorn / Corin, circlet for the rest of the ladder
+  if (who === 0 || who === 3 || who === 5) {
+    ctx.fillStyle = who === 0 ? '#5a3a22' : who === 5 ? '#8a6a3a' : '#cfd4e6';
     ctx.beginPath();
     ctx.moveTo(cx - r * 0.3, cy + r * 0.08);
     ctx.quadraticCurveTo(cx, cy + r * 0.78, cx + r * 0.3, cy + r * 0.08);
     ctx.quadraticCurveTo(cx, cy + r * 0.34, cx - r * 0.3, cy + r * 0.08);
     ctx.fill();
   }
-  if (who === 1 || who === 2 || who === 4) {
+  if (who === 1 || who === 2 || who === 4 || who === 6 || who === 7) {
     ctx.strokeStyle = look.trim; ctx.lineWidth = r * 0.07;
     ctx.beginPath(); ctx.arc(cx, cy - r * 0.16, r * 0.36, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
     ctx.fillStyle = look.trim;

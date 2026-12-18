@@ -1,7 +1,7 @@
 // Canvas table: lamplit felt, open hands top and bottom, the storm card in
 // the middle, played chain beside it, and every number big enough to read
 // from a contact sheet — life, energy, cost, power, score.
-import { SUITS, SUIT_ORDER, KIND_LABEL, KIND_TEXT, buildCardPool, KEEPERS, RELICS, relicById } from './config.js';
+import { SUITS, SUIT_ORDER, KIND_LABEL, KIND_TEXT, buildCardPool, KEEPERS, RELICS, relicById, DAMAGE_KINDS, weatherForTurn } from './config.js';
 import { previewPlay, suitBeatsStorm } from './duel.js';
 import { drawCardArt, drawPortrait } from './art.js';
 
@@ -89,13 +89,27 @@ export function drawCardFace(ctx, card, x, y, w, h, opts = {}) {
   ctx.fillStyle = grad;
   ctx.fill();
   ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-  ctx.lineWidth = opts.selected ? 5 : 2.5;
-  ctx.strokeStyle = opts.selected ? '#ffd76a' : suit.lite;
+  const rare = !opts.storm && card.power >= 9;
+  ctx.lineWidth = opts.selected ? 5 : rare ? 4 : 2.5;
+  ctx.strokeStyle = opts.selected || rare ? '#ffd76a' : suit.lite;
   ctx.stroke();
   rr(ctx, x + 6, y + 6, w - 12, h - 12, w * 0.07);
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = rare ? 'rgba(255,215,106,0.75)' : 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = rare ? 2 : 1.2;
   ctx.stroke();
+  if (rare) { // foil sheen across the rare frame
+    ctx.save();
+    rr(ctx, x, y, w, h, w * 0.09); ctx.clip();
+    const sheen = ctx.createLinearGradient(x, y, x + w, y + h);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.42, 'rgba(255,240,190,0.20)');
+    sheen.addColorStop(0.55, 'rgba(255,255,255,0.30)');
+    sheen.addColorStop(0.68, 'rgba(255,240,190,0.10)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen; ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    text(ctx, '★', x + w / 2, y + 15, 15, '#ffd76a', 'center', 900);
+  }
 
   // art window: a full illustrated scene per card (see art.js)
   const aw = w - 16, ah = h * 0.37;
@@ -163,6 +177,20 @@ function drawBackdrop(ctx, state, t) {
   g.addColorStop(1, '#070b18');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
+  // giant lantern-moon behind the table, mountain ridge at its feet
+  const moon = ctx.createRadialGradient(W / 2, 300, 40, W / 2, 300, 430);
+  moon.addColorStop(0, 'rgba(255,226,160,0.34)');
+  moon.addColorStop(0.55, 'rgba(255,190,110,0.13)');
+  moon.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.fillStyle = moon;
+  ctx.beginPath(); ctx.arc(W / 2, 300, 430, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,240,205,0.16)';
+  ctx.beginPath(); ctx.arc(W / 2, 300, 252, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(5,8,18,0.55)';
+  ctx.beginPath(); ctx.moveTo(0, H);
+  const ridge = [0.72, 0.6, 0.78, 0.64, 0.82, 0.66, 0.76, 0.62, 0.74];
+  ridge.forEach((f, i) => ctx.lineTo((i / (ridge.length - 1)) * W, H * f));
+  ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
   // felt table
   ctx.save();
   ctx.beginPath();
@@ -204,7 +232,12 @@ function lifePanel(ctx, x, y, label, sub, side, colour, who, mood, t) {
   const frac = Math.max(0, side.life / side.maxLife);
   rr(ctx, tx, y + 30, 146 * frac, 9, 5);
   ctx.fillStyle = frac <= 0.3 ? '#ff5a3c' : colour; ctx.fill();
-  text(ctx, sub, tx, y + 52, 11.5, 'rgba(255,255,255,0.78)', 'left', 600);
+  let subSize = 11.5;
+  ctx.font = `600 ${subSize}px Georgia, serif`;
+  while (ctx.measureText(sub).width > 152 && subSize > 8) {
+    subSize -= 0.5; ctx.font = `600 ${subSize}px Georgia, serif`;
+  }
+  text(ctx, sub, tx, y + 52, subSize, 'rgba(255,255,255,0.78)', 'left', 600);
   text(ctx, `♥ ${side.life}`, tx, y + 81, 31, frac <= 0.3 ? '#ff5a3c' : '#ff8a70', 'left', 900);
   text(ctx, `/ ${side.maxLife}`, tx + 72, y + 85, 15, 'rgba(255,255,255,0.7)', 'left', 700);
   if (side.shield > 0) text(ctx, `🛡 ${side.shield}`, tx + 112, y + 81, 22, '#a5e3ff', 'left', 900);
@@ -243,7 +276,7 @@ function drawTable(ctx, state, t) {
   }
   const lethal = !!(bestHit && bestHit.eff >= state.foe.life && state.foe.life > 0);
   const foeThreat = Math.max(0, ...state.foe.hand.map((c) =>
-    (['strike', 'pierce', 'leech', 'surge'].includes(c.kind)) ? c.power + (suitBeatsStorm(c, state.storm) ? 3 : 0) : 0));
+    (DAMAGE_KINDS.includes(c.kind)) ? c.power + (suitBeatsStorm(c, state.storm) ? 3 : 0) : 0));
   if (lethal) { // red pulse at the edges: the table knows
     const pulse = 0.16 + 0.1 * Math.sin(t / 220);
     const vg = ctx.createRadialGradient(W / 2, H / 2, 300, W / 2, H / 2, 780);
@@ -257,11 +290,12 @@ function drawTable(ctx, state, t) {
   text(ctx, `TURN ${state.turn}`, W / 2, 27, 24, '#ffffff', 'center', 900);
   const stormSuit = SUITS[state.storm];
   const beater = SUIT_ORDER.find((s) => SUITS[s].beats === state.storm);
-  text(ctx, `STORM ${stormSuit.glyph} ${stormSuit.name} — ${SUITS[beater].name} hits +3`, W / 2, 53, 16, stormSuit.lite, 'center', 800);
+  const weather = state.weather || weatherForTurn(state.turn);
+  text(ctx, `STORM ${stormSuit.glyph} ${stormSuit.name} — ${SUITS[beater].name} +3 · ${weather.icon} ${weather.name}: ${weather.text}`, W / 2, 53, 15.5, stormSuit.lite, 'center', 800);
   text(ctx, `SCORE ${state.score}`, W - 26, 28, 24, '#ffd76a', 'right', 900);
   text(ctx, state.blitz ? 'BLITZ · 30s turns' : `Keeper ${state.keeperIndex + 1} of ${KEEPERS.length}`, W - 26, 53, 14, 'rgba(255,255,255,0.8)', 'right', 600);
 
-  lifePanel(ctx, 22, 76, state.keeper.name.toUpperCase(), state.keeper.title, state.foe, state.keeper.hue,
+  lifePanel(ctx, 22, 76, state.keeper.name.toUpperCase(), `${state.keeper.title} · ${state.keeper.passive}`, state.foe, state.keeper.hue,
     state.keeperIndex, state.foe.life <= 0 ? 'beaten' : lethal ? 'worried' : 'calm', t);
   lifePanel(ctx, 22, 540, 'YOU', state.player.chainCount >= 2 ? `chain ×${state.player.chainCount} ${SUITS[state.player.chainSuit].name} — one more!` : 'chain one suit: +2, +4…', state.player, '#ffd76a', 'player', 'calm', t);
 
@@ -323,7 +357,10 @@ function drawTable(ctx, state, t) {
     if (isLethalCard) badge = `☠ LETHAL ${preview.damage}`;
     else if (afford && card.kind === 'leech') badge = `→ ${preview.damage} DMG +♥`;
     else if (afford && card.kind === 'surge') badge = `→ ${preview.damage} DMG +1⚡`;
+    else if (afford && card.kind === 'hex') badge = `📌 ${preview.damage} DMG −1⚡`;
+    else if (afford && card.kind === 'echo') badge = `🔔 ECHO ${preview.damage}`;
     else if (afford && preview.damage > 0) badge = `→ ${preview.damage} DMG`;
+    else if (afford && card.kind === 'ward') badge = `🪞 +${card.power} REFLECT 3`;
     else if (afford && card.kind === 'guard') badge = `+${card.power} SHIELD`;
     else if (afford && card.kind === 'mend') badge = `HEAL ${card.power}`;
     if (isLethalCard) { // rotating rays behind the killing card
@@ -394,7 +431,7 @@ function drawTable(ctx, state, t) {
 }
 
 // Left column: drafted relics (real, active) over the scale of the game —
-// 72 cards, 5 Keepers, 12 relics — readable from a thumbnail.
+// 96 cards, 8 Keepers, 24 relics — readable from a thumbnail.
 function drawRelicPanel(ctx, state) {
   const x = 22, y = 190, w = 252, h = 264;
   rr(ctx, x, y, w, h, 16);
@@ -428,7 +465,7 @@ function drawRelicPanel(ctx, state) {
   const sy = y + h - 46;
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(x + 14, sy - 24); ctx.lineTo(x + w - 14, sy - 24); ctx.stroke();
-  [['72', 'CARDS'], ['5', 'KEEPERS'], ['12', 'RELICS']].forEach(([num, label], i) => {
+  [['96', 'CARDS'], ['8', 'KEEPERS'], ['24', 'RELICS']].forEach(([num, label], i) => {
     const cx = x + 44 + i * 82;
     text(ctx, num, cx, sy - 2, 27, '#ffd76a', 'center', 900);
     text(ctx, label, cx, sy + 22, 11, 'rgba(255,255,255,0.85)', 'center', 900);
@@ -618,18 +655,19 @@ function drawHelp(ctx, state) {
   text(ctx, 'HOW TO WIN THE TABLE', W / 2, 134, 30, '#ffd76a', 'center', 900);
   const lines = [
     'Both hands lie face-up — read the Keeper before you commit.',
-    '72 cards, 4 suits: EMBER ▲ ▸ LEAF ◆ ▸ STONE ■ ▸ TIDE ● ▸ EMBER.',
+    '96 cards, 4 suits, 10 kinds: EMBER ▲ ▸ LEAF ◆ ▸ STONE ■ ▸ TIDE ● ▸ EMBER.',
     'A card whose suit beats the STORM card hits for +3.',
     'Matching the storm suit draws you a card.',
     'Chain one suit: 2nd card +2 damage, 3rd +4, 4th +6.',
     'GUARD shield (halves each turn) · MEND heal · PIERCE ignores shield.',
-    'LEECH heals half its damage · SURGE refunds 1 energy.',
-    'Energy refills and grows to 6. Unplayed cards stay in hand.',
-    'Fell a Keeper, draft 1 of 3 relics (12 in all) for the run.',
-    'Five Keepers wait, Brann 45♥ to Thessa the Ashen Queen 66♥.',
+    'LEECH heals half · SURGE refunds 1⚡ · HEX drains 1⚡ next turn.',
+    'ECHO repeats your last hit · WARD shield reflects the next blow.',
+    'Four weathers rotate: Ember Rain, Green Gale, Stone Hush, Tide Surge.',
+    'Fell a Keeper, draft 1 of 3 relics (24 in all) for the run.',
+    'Eight Keepers with passives, Brann 45♥ to Thessa the Ashen Queen 78♥.',
     'Keys: 1–7 or click to play · ← → select · Enter play · Space end turn.',
   ];
-  lines.forEach((line, i) => text(ctx, line, W / 2, 180 + i * 33, 18.5, '#ffffff', 'center', 700));
+  lines.forEach((line, i) => text(ctx, line, W / 2, 172 + i * 30, 17.5, '#ffffff', 'center', 700));
   button(ctx, state, 'help-close', W / 2 - 110, 552, 220, 52, 'BACK TO TABLE', '#ffd76a');
 }
 
@@ -642,7 +680,7 @@ function drawTitle(ctx, state, t) {
   text(ctx, 'BOTH HANDS FACE-UP — READ THE KEEPER, THEN STRIKE', W / 2, 182, 24, '#ffe9a8', 'center', 900);
   text(ctx, 'Beat the storm suit, chain three deep, draft a relic after every Keeper you fell.', W / 2, 212, 18, '#eaf8ff', 'center', 700);
   // scale badges: the size of the game in one glance
-  const badges = ['72 CARDS', '5 KEEPERS', '12 RELICS', '7 CARD KINDS'];
+  const badges = ['96 CARDS', '8 KEEPERS', '24 RELICS', '10 CARD KINDS'];
   const bw = 158, bgap = 14, bx0 = W / 2 - (badges.length * bw + (badges.length - 1) * bgap) / 2;
   badges.forEach((label, i) => {
     const x = bx0 + i * (bw + bgap);
@@ -654,14 +692,14 @@ function drawTitle(ctx, state, t) {
   // the four 4-energy bombs, one per suit
   const fan = ['Sunfall', 'World Tree', 'The Undermountain', 'The Deluge'].map(byName);
   fan.forEach((card, i) => {
-    drawCardFace(ctx, card, 352 + i * 160, 288 + Math.abs(i - 1.5) * 10, 140, 196, { angle: (i - 1.5) * 0.07, glow: true });
+    drawCardFace(ctx, card, 352 + i * 160, 282 + Math.abs(i - 1.5) * 10, 140, 190, { angle: (i - 1.5) * 0.07, glow: true });
   });
-  // five-Keeper ladder
-  text(ctx, 'FIVE KEEPERS WAIT', W / 2, 506, 14, '#ffd76a', 'center', 900);
+  // eight-Keeper ladder, each with a passive
+  text(ctx, 'EIGHT KEEPERS WAIT — EACH WITH A PASSIVE', W / 2, 500, 14, '#ffd76a', 'center', 900);
   KEEPERS.forEach((keeper, i) => {
-    const cx = 340 + i * 150;
-    drawPortrait(ctx, i, cx, 540, 26, 'calm', t);
-    text(ctx, `${keeper.name.replace('Keeper ', '').toUpperCase()} ${keeper.life}♥`, cx, 580, 14, keeper.hue, 'center', 900);
+    const cx = 228 + i * 118;
+    drawPortrait(ctx, i, cx, 538, 24, 'calm', t);
+    text(ctx, `${keeper.name.replace('Keeper ', '').toUpperCase()} ${keeper.life}♥`, cx, 578, 13, keeper.hue, 'center', 900);
   });
   button(ctx, state, 'start', W / 2 - 330, 600, 300, 58, '▶  START DUEL', '#ffd76a', '#1c1206', 24);
   button(ctx, state, 'blitz', W / 2 + 30, 600, 300, 58, '⚡ BLITZ · 30s TURNS', '#1287c9', '#ffffff', 21);
@@ -702,7 +740,8 @@ function drawEnd(ctx, state, t) {
   });
   const held = (state.relics || []).map(relicById).filter(Boolean);
   if (held.length) {
-    text(ctx, `Relics carried: ${held.map((r) => `${r.icon} ${r.name}`).join('  ·  ')}`,
+    const shown = held.slice(0, 4).map((r) => `${r.icon} ${r.name}`).join('  ·  ');
+    text(ctx, `Relics carried (${held.length}/24): ${shown}${held.length > 4 ? `  ·  +${held.length - 4} more` : ''}`,
       W / 2, 508, 15, '#ffe9a8', 'center', 800);
   }
   state.buttons = [];
