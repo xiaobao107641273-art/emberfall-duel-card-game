@@ -6,7 +6,7 @@
 
 **Both hands lie face-up.** Read the Keeper's five cards, beat the storm
 suit for +3, chain one suit three deep for +2/+4/+6, and burn the Keeper's
-45 lanterns before yours go out — then face Sella (54♥) and Vorn (66♥).
+45 lanterns before yours go out — then face Sella (54♥) and Vorn (60♥).
 
 - 36 original cards in 4 suits: EMBER ▲ ▸ LEAF ◆ ▸ STONE ■ ▸ TIDE ● ▸ EMBER
 - A storm card turns every round: beat its suit for +3, match it to draw 1

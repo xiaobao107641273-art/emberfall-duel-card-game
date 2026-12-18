@@ -72,5 +72,5 @@ export const KIND_TEXT = {
 export const KEEPERS = [
   { name: 'Keeper Brann', title: 'of the First Lantern', life: 45, skill: 0.55, hue: '#ffb347' },
   { name: 'Keeper Sella', title: 'of the Drowned Stair', life: 54, skill: 0.75, hue: '#a5e3ff' },
-  { name: 'Keeper Vorn', title: 'of the Ninth Wave', life: 66, skill: 0.95, hue: '#d8c9ff' },
+  { name: 'Keeper Vorn', title: 'of the Ninth Wave', life: 60, skill: 0.95, hue: '#d8c9ff' },
 ];

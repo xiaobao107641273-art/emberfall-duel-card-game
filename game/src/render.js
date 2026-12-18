@@ -401,7 +401,7 @@ function drawTitle(ctx, state, t) {
   text(ctx, 'EMBER ▲ ▸ LEAF ◆ ▸ STONE ■ ▸ TIDE ● ▸ EMBER      storm-beater +3 · chain +2/+4/+6 · match draws 1', W / 2, 258, 17, '#a7f3c9', 'center', 800);
   button(ctx, state, 'start', W / 2 - 330, 556, 300, 64, '▶  START DUEL', '#ffd76a', '#1c1206', 25);
   button(ctx, state, 'blitz', W / 2 + 30, 556, 300, 64, '⚡ BLITZ · 30s TURNS', '#1287c9', '#ffffff', 22);
-  text(ctx, 'Three Keepers wait: Brann (45♥) → Sella (54♥) → Vorn (66♥).  Click or press Enter.', W / 2, 656, 17, 'rgba(255,255,255,0.85)', 'center', 700);
+  text(ctx, 'Three Keepers wait: Brann (45♥) → Sella (54♥) → Vorn (60♥).  Click or press Enter.', W / 2, 656, 17, 'rgba(255,255,255,0.85)', 'center', 700);
   drawFloatersAndParticles(ctx, state, t);
 }
 
