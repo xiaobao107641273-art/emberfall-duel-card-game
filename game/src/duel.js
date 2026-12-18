@@ -25,7 +25,7 @@ export function newDuel(seed = 7, keeperIndex = 0, blitz = false) {
     log: ['Both hands face-up. Read the Keeper, beat the storm.'],
     banner: '', bannerUntil: 0, floaters: [], particles: [],
     score: 0, startedAt: 0, turnEndsAt: 0, muted: false, help: false,
-    selected: 0, hover: -1, lastPlay: null,
+    selected: 0, hover: -1, lastPlay: null, fly: null, rings: [], shakeUntil: 0,
   };
   drawCards(state.player, 5, rng);
   drawCards(state.foe, 5, rng);
@@ -187,7 +187,7 @@ export function endPlayerTurn(state, schedule) {
       return;
     }
     const played = playCard(state, 'foe', pick);
-    if (played && schedule.onKeeperCard) schedule.onKeeperCard(played.card);
+    if (played && schedule.onKeeperCard) schedule.onKeeperCard(played.card, pick);
     schedule.after(620, step);
   };
   schedule.after(650, step);

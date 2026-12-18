@@ -36,9 +36,22 @@ function announce() {
     state.player.hand.map((c, i) => `${i + 1}: ${c.name}, power ${c.power}, cost ${c.cost}`).join('. ');
 }
 
-function afterPlay(who, played) {
+function afterPlay(who, played, fromRect) {
   if (!played) return;
   const { card, preview } = played;
+  // Fly the card from its hand to the table; land with a ring, shake on big hits.
+  const slotX = 720 + Math.min(1, state.table.length - 1) * 40;
+  state.fly = {
+    card, by: who, born: performance.now(),
+    x0: fromRect ? fromRect.x + fromRect.w / 2 : (who === 'player' ? 640 : 730),
+    y0: fromRect ? fromRect.y + fromRect.h / 2 : (who === 'player' ? 585 : 166),
+    x1: slotX, y1: 365,
+  };
+  state.rings = state.rings || [];
+  setTimeout(() => {
+    state.rings.push({ x: slotX, y: 390, born: performance.now(), colour: SUITS[card.suit].lite });
+  }, 380);
+  if (preview.damage >= 9) state.shakeUntil = performance.now() + 420;
   soundPlay(state.muted);
   if (card.kind === 'guard' || card.kind === 'mend') soundGuard(state.muted);
   else soundHit(state.muted, preview.damage >= 9);
@@ -55,10 +68,11 @@ function afterPlay(who, played) {
 function tryPlay(index) {
   if (state.screen !== 'play' || state.active !== 'player' || state.busy) return;
   ensureAudio();
+  const fromRect = cardRects(state)[index];
   const played = playCard(state, 'player', index);
   if (played) {
     state.selected = Math.min(state.selected, Math.max(0, state.player.hand.length - 1));
-    afterPlay('player', played);
+    afterPlay('player', played, fromRect);
   } else {
     state.banner = 'Not enough energy for that card.';
     state.bannerUntil = performance.now() + 1100;
@@ -74,7 +88,8 @@ function pressButton(id) {
   } else if (id === 'end') {
     endPlayerTurn(state, {
       after: (ms, fn) => setTimeout(fn, ms),
-      onKeeperCard: (card) => afterPlay('foe', { card, preview: state.lastPlay.preview }),
+      onKeeperCard: (card, pick) => afterPlay('foe', { card, preview: state.lastPlay.preview },
+        { x: 470 + pick * 109, y: 96, w: 100, h: 140 }),
     });
   } else if (id === 'next') {
     const score = state.score;
@@ -151,7 +166,7 @@ function stageShot(name) {
     state.turn = 4;
     state.player.life = 31; state.player.shield = 6;
     state.player.energy = 4; state.player.maxEnergy = 6;
-    state.foe.life = 24; state.foe.shield = 4;
+    state.foe.life = 12; state.foe.shield = 4; // Emberfall: 9+4 chain+3 storm=16, through shield exactly 12
     state.foe.energy = 2; state.foe.maxEnergy = 6;
     state.score = 640;
     state.player.chainSuit = 'ember'; state.player.chainCount = 2; state.player.bestChain = 2;
@@ -164,18 +179,18 @@ function stageShot(name) {
       { card: pick('Ember Fox'), by: 'player', born: performance.now() },
     ];
     state.log = [
-      'You play Ember Fox: 8 damage (storm beaten +3).',
+      'You play Ember Fox: 12 damage (chain ×2, storm +3).',
       'Keeper Brann plays Harbour Bell: +6 shield.',
       'You play Cinder Spark: 6 damage (storm beaten +3).',
-      'Chain one more EMBER for +4.',
+      'Brann is at 12 lanterns behind 4 shield…',
     ];
-    state.banner = 'CHAIN ×2 — one more EMBER lands +4 and +3 storm!';
+    state.banner = '';
     state.bannerUntil = performance.now() + 60000;
     state.selected = 0;
     state.player.deck = state.player.deck.slice(0, 19);
     state.player.discard = state.table.map((e) => e.card);
     state.foe.deck = state.foe.deck.slice(0, 21);
-    pushFloater(state, state.foe, '−8 lanterns', '#ff7a59');
+    pushFloater(state, state.foe, '−12 lanterns', '#ff7a59');
     burst(state, 720, 350, '#ffb347', 30);
   } else if (name === 'win') {
     state.turn = 7; state.score = 1480;
@@ -202,7 +217,13 @@ function frame(t) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#070b18';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(scale, 0, 0, scale, (canvas.width - W * scale) / 2, (canvas.height - H * scale) / 2);
+  let shakeX = 0, shakeY = 0;
+  if (state.shakeUntil && performance.now() < state.shakeUntil) {
+    const k = (state.shakeUntil - performance.now()) / 420;
+    shakeX = (Math.random() - 0.5) * 14 * k * scale;
+    shakeY = (Math.random() - 0.5) * 10 * k * scale;
+  }
+  ctx.setTransform(scale, 0, 0, scale, (canvas.width - W * scale) / 2 + shakeX, (canvas.height - H * scale) / 2 + shakeY);
   if (state.blitz && state.screen === 'play' && state.active === 'player' && !state.busy && performance.now() > state.turnEndsAt) {
     pressButton('end');
   }

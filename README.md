@@ -13,6 +13,14 @@ suit for +3, chain one suit three deep for +2/+4/+6, and burn the Keeper's
 - Same-suit chains, shields that halve each turn, mend, pierce, draw engines
 - A Keeper who reads the same open table: guards your big strike, mends
   when hurt, chains and storm-beats back, and spends its whole energy bar
+- **Lethal forecast**: the table computes your best affordable hit through
+  shield every moment — when it kills, the banner, the card and the Keeper's
+  face all say so. A chain meter tracks ×1–×4 and the next bonus
+- All 36 cards carry their own illustrated scene (beasts, serpents, crowns,
+  blades, phoenixes…), and each Keeper has a portrait that turns worried
+  when lethal is in your hand
+- Played cards fly to the table with a particle trail, impact ring and
+  screen shake on big hits
 - Duel mode and Blitz (30-second turns), three-Keeper ladder, score,
   synthesized table sounds, full keyboard play (1–5, ←/→, Enter, Space, H, M)
 - Pure static files, no build step, no network requests
