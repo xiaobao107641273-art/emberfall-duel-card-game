@@ -22,6 +22,7 @@ export function shuffledDeck(rng) {
 export function drawCards(side, count, rng) {
   const drawn = [];
   for (let n = 0; n < count; n++) {
+    if (side.hand.length >= 7) break; // hand cap: extra draws burn
     if (side.deck.length === 0) {
       if (side.discard.length === 0) break;
       side.deck = side.discard.splice(0);

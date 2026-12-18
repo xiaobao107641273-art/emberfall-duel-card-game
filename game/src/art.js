@@ -1,4 +1,4 @@
-// Procedural card illustration + Keeper portraits. Every one of the 36
+// Procedural card illustration + Keeper portraits. Every one of the 72
 // cards gets its own scene: a layered backdrop (disc, ridge line, drifting
 // motes) and a silhouette emblem chosen from the card's name, so no two
 // cards in a hand read as the same picture at thumbnail size.
@@ -11,13 +11,15 @@ function hash(n) {
 }
 
 const EMBLEM = [
-  [/fox|wolf|hound/, 'beast'], [/ox|ram|titan/, 'horned'],
-  [/serpent|leviathan|riptide/, 'serpent'], [/crown/, 'crown'],
-  [/wall|aegis|oath/, 'shield'], [/dagger|lancer|needle|jab|lash/, 'blade'],
-  [/wave|bath|bottle|bell/, 'wave'], [/saint|medic|shrine|reader|courier|runner/, 'figure'],
-  [/phoenix|emberfall|spark|kindle/, 'phoenix'], [/ambush|briar|fern|vine|canopy|verdant|seed|moss|thorn/, 'tree'],
-  [/crystal|fault|granite|quarry|pebble|worldspine|mountain/, 'crystal'],
-  [/debt|magma|coal|forge|ash|cinder/, 'flame'],
+  [/fox|wolf|hound|stag|imp/, 'beast'], [/ox|ram|titan|golem|boulderback|matriarch/, 'horned'],
+  [/serpent|leviathan|riptide|siphon|maw/, 'serpent'], [/crown/, 'crown'],
+  [/wall|aegis|oath|guard/, 'shield'], [/dagger|lancer|needle|jab|lash|knife|edge|dart|slinger|toss/, 'blade'],
+  [/wave|bath|bottle|bell|deluge|maelstrom|foam|coral|brine|current|pearl/, 'wave'],
+  [/saint|medic|shrine|reader|courier|runner|keeper|sage|diver/, 'figure'],
+  [/phoenix|emberfall|spark|kindle/, 'phoenix'],
+  [/ambush|briar|fern|vine|canopy|verdant|seed|moss|thorn|heartwood|grove|acorn|petal|pollen|kelp|world tree/, 'tree'],
+  [/crystal|fault|granite|quarry|pebble|worldspine|mountain|obsidian|amethyst|slate|gravel|runestone/, 'crystal'],
+  [/debt|magma|coal|forge|ash|cinder|kiln|slag|hearth|wildfire|sunfall|flare|quake|drift|step/, 'flame'],
 ];
 
 export function emblemFor(card) {
@@ -241,14 +243,16 @@ export function drawCardArt(ctx, card, x, y, w, h) {
 const KEEPER_LOOK = [
   { hood: '#8a2b12', trim: '#ffb347', skin: '#f0c297', crest: 'flame' },
   { hood: '#0d4a6e', trim: '#a5e3ff', skin: '#e8b48c', crest: 'wave' },
+  { hood: '#14532d', trim: '#a7f3c9', skin: '#e8b48c', crest: 'tree' },
   { hood: '#3b2f5e', trim: '#d8c9ff', skin: '#d9a37e', crest: 'crown' },
+  { hood: '#4a1020', trim: '#ff8a70', skin: '#f0c297', crest: 'crown' },
 ];
 const PLAYER_LOOK = { hood: '#0e5c46', trim: '#ffd76a', skin: '#f0c297', crest: 'lantern' };
 
 // Hooded Keeper medallion. mood: 'calm' | 'worried' (lethal in your hand)
 // | 'beaten'. Drawn centred at (cx, cy) with radius r.
 export function drawPortrait(ctx, who, cx, cy, r, mood = 'calm', t = 0) {
-  const look = who === 'player' ? PLAYER_LOOK : KEEPER_LOOK[Math.min(who, 2)];
+  const look = who === 'player' ? PLAYER_LOOK : KEEPER_LOOK[Math.min(who, KEEPER_LOOK.length - 1)];
   ctx.save();
   // medallion backdrop with rays
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
@@ -287,8 +291,8 @@ export function drawPortrait(ctx, who, cx, cy, r, mood = 'calm', t = 0) {
   // hood shadow crescent
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
   ctx.beginPath(); ctx.ellipse(cx, cy - r * 0.34, r * 0.34, r * 0.2, 0, Math.PI, Math.PI * 2); ctx.fill();
-  // beard for Brann / Vorn, circlet for Sella
-  if (who === 0 || who === 2) {
+  // beard for Brann / Vorn, circlet for Sella / Ossa / Thessa
+  if (who === 0 || who === 3) {
     ctx.fillStyle = who === 0 ? '#5a3a22' : '#cfd4e6';
     ctx.beginPath();
     ctx.moveTo(cx - r * 0.3, cy + r * 0.08);
@@ -296,10 +300,10 @@ export function drawPortrait(ctx, who, cx, cy, r, mood = 'calm', t = 0) {
     ctx.quadraticCurveTo(cx, cy + r * 0.34, cx - r * 0.3, cy + r * 0.08);
     ctx.fill();
   }
-  if (who === 1) {
+  if (who === 1 || who === 2 || who === 4) {
     ctx.strokeStyle = look.trim; ctx.lineWidth = r * 0.07;
     ctx.beginPath(); ctx.arc(cx, cy - r * 0.16, r * 0.36, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
-    ctx.fillStyle = '#a5e3ff';
+    ctx.fillStyle = look.trim;
     ctx.beginPath(); ctx.arc(cx, cy - r * 0.5, r * 0.09, 0, Math.PI * 2); ctx.fill();
   }
   // eyes + brows by mood

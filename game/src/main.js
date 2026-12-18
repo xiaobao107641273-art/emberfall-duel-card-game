@@ -1,8 +1,8 @@
 // Emberfall Duel entry point: input (mouse + keyboard), the render loop,
 // deterministic screenshot states, and the ladder between Keepers.
-import { newDuel, playCard, endPlayerTurn, startDuel, burst, pushFloater } from './duel.js';
+import { newDuel, playCard, endPlayerTurn, startDuel, burst, pushFloater, rollRelicChoices } from './duel.js';
 import { render, cardRects, W, H } from './render.js';
-import { SUITS } from './config.js';
+import { SUITS, KEEPERS } from './config.js';
 import { ensureAudio, soundPlay, soundHit, soundGuard, soundWin, soundLoss } from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -79,6 +79,15 @@ function tryPlay(index) {
   }
 }
 
+function advanceKeeper(relicId) {
+  const { score, relics, keeperIndex, blitz } = state;
+  const carried = relicId ? [...relics, relicId] : relics;
+  state = newDuel(seed + 31 * (keeperIndex + 1), keeperIndex + 1, blitz, carried);
+  state.buttons = [];
+  state.score = score;
+  startDuel(state);
+}
+
 function pressButton(id) {
   ensureAudio();
   if (id === 'start' || id === 'blitz') {
@@ -92,14 +101,16 @@ function pressButton(id) {
         { x: 470 + pick * 109, y: 96, w: 100, h: 140 }),
     });
   } else if (id === 'next') {
-    const score = state.score;
-    state = newDuel(seed + 31 * (state.keeperIndex + 1), state.keeperIndex + 1, state.blitz);
+    // Fell a Keeper, draft a relic, then climb. No relics left: climb direct.
+    if (rollRelicChoices(state).length) { state.screen = 'relic'; }
+    else advanceKeeper(null);
+  } else if (id.startsWith('relic-')) {
+    advanceKeeper(state.relicChoices[Number(id.slice(6))]);
+  } else if (id === 'again') {
+    const { score, relics, keeperIndex, blitz } = state;
+    state = newDuel(seed + Math.floor(Math.random() * 100000), keeperIndex, blitz, relics);
     state.buttons = [];
     state.score = score;
-    startDuel(state);
-  } else if (id === 'again') {
-    state = newDuel(seed + Math.floor(Math.random() * 100000), state.screen === 'win' ? state.keeperIndex : state.keeperIndex, state.blitz);
-    state.buttons = [];
     startDuel(state);
   } else if (id === 'help-close') {
     state.help = false;
@@ -137,8 +148,9 @@ window.addEventListener('keydown', (event) => {
   if (key === 'm') { state.muted = !state.muted; return; }
   if (key === 'h') { state.help = !state.help; return; }
   if (state.screen === 'title' && (key === 'enter' || key === ' ')) { pressButton('start'); return; }
+  if (state.screen === 'relic' && key >= '1' && key <= '3') { pressButton(`relic-${Number(key) - 1}`); return; }
   if ((state.screen === 'win' || state.screen === 'loss') && key === 'enter') {
-    pressButton(state.screen === 'win' && state.keeperIndex < 2 ? 'next' : 'again');
+    pressButton(state.screen === 'win' && state.keeperIndex < KEEPERS.length - 1 ? 'next' : 'again');
     return;
   }
   if (state.screen !== 'play') return;
@@ -169,11 +181,12 @@ function stageShot(name) {
     state.foe.life = 12; state.foe.shield = 4; // Emberfall: 9+4 chain+3 storm=16, through shield exactly 12
     state.foe.energy = 2; state.foe.maxEnergy = 6;
     state.score = 640;
+    state.relics = ['glass', 'bell', 'ash'];
     state.player.chainSuit = 'ember'; state.player.chainCount = 2; state.player.bestChain = 2;
-    state.player.hand = [pick('Emberfall'), pick('Tide Serpent'), pick('Briar Wall'), pick('Crystal Lancer'), pick('Kindle Saint')];
+    state.player.hand = [pick('Emberfall'), pick('Ash Siphon'), pick('Briar Wall'), pick('Crystal Lancer'), pick('Kindle Saint')];
     const foePool = state.foe.deck.concat(state.foe.hand);
     const fpick = (cardName) => foePool.find((c) => c.name === cardName);
-    state.foe.hand = [fpick('Ninth Wave'), fpick('Granite Oath'), fpick('Thorn Wolf'), fpick('Moonlit Bath'), fpick('Rain Needle')];
+    state.foe.hand = [fpick('The Deluge'), fpick('Granite Oath'), fpick('Thorn Wolf'), fpick('Moonlit Bath'), fpick('Rain Needle')];
     state.table = [
       { card: pick('Cinder Spark'), by: 'player', born: performance.now() },
       { card: pick('Ember Fox'), by: 'player', born: performance.now() },
@@ -187,20 +200,30 @@ function stageShot(name) {
     state.banner = '';
     state.bannerUntil = performance.now() + 60000;
     state.selected = 0;
-    state.player.deck = state.player.deck.slice(0, 19);
+    state.player.deck = state.player.deck.slice(0, 41);
     state.player.discard = state.table.map((e) => e.card);
-    state.foe.deck = state.foe.deck.slice(0, 21);
+    state.foe.deck = state.foe.deck.slice(0, 43);
     pushFloater(state, state.foe, '−12 lanterns', '#ff7a59');
     burst(state, 720, 350, '#ffb347', 30);
   } else if (name === 'win') {
-    state.turn = 7; state.score = 1480;
-    state.player.life = 19; state.player.damageDealt = 49; state.player.bestChain = 4;
-    state.foe.life = 0;
-    state.screen = 'win';
+    // Ossa falls; the relic draft is the reward screen.
+    state.keeperIndex = 2; state.keeper = KEEPERS[2];
+    state.turn = 6; state.score = 2480;
+    state.relics = ['lens', 'glass'];
+    state.relicChoices = ['ash', 'chain', 'coil'];
+    state.player.life = 23; state.player.damageDealt = 61; state.player.bestChain = 4;
+    state.foe.life = 0; state.foe.maxLife = KEEPERS[2].life;
+    state.player.deck = state.player.deck.slice(0, 38);
+    state.foe.deck = state.foe.deck.slice(0, 40);
+    state.screen = 'relic';
   } else if (name === 'loss') {
-    state.turn = 8; state.score = 720;
-    state.player.life = 0; state.player.damageDealt = 29; state.player.bestChain = 3;
-    state.foe.life = 16;
+    state.keeperIndex = 4; state.keeper = KEEPERS[4];
+    state.turn = 9; state.score = 3720;
+    state.relics = ['lens', 'glass', 'ash'];
+    state.player.life = 0; state.player.damageDealt = 48; state.player.bestChain = 3;
+    state.foe.life = 18; state.foe.maxLife = KEEPERS[4].life;
+    state.player.deck = state.player.deck.slice(0, 34);
+    state.foe.deck = state.foe.deck.slice(0, 36);
     state.screen = 'loss';
   }
 }
