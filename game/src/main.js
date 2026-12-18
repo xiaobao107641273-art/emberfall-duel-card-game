@@ -1,0 +1,212 @@
+// Emberfall Duel entry point: input (mouse + keyboard), the render loop,
+// deterministic screenshot states, and the ladder between Keepers.
+import { newDuel, playCard, endPlayerTurn, startDuel, burst, pushFloater } from './duel.js';
+import { render, cardRects, W, H } from './render.js';
+import { SUITS } from './config.js';
+import { ensureAudio, soundPlay, soundHit, soundGuard, soundWin, soundLoss } from './audio.js';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const status = document.getElementById('status');
+const params = new URLSearchParams(location.search);
+const seed = Number(params.get('seed') || 7);
+
+let state = newDuel(seed, 0, false);
+state.buttons = [];
+
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(window.innerWidth * dpr);
+  canvas.height = Math.round(window.innerHeight * dpr);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function toLogical(event) {
+  const rect = canvas.getBoundingClientRect();
+  const scale = Math.min(rect.width / W, rect.height / H);
+  const ox = (rect.width - W * scale) / 2;
+  const oy = (rect.height - H * scale) / 2;
+  return { x: (event.clientX - rect.left - ox) / scale, y: (event.clientY - rect.top - oy) / scale };
+}
+
+function announce() {
+  status.textContent = `${state.keeper.name} ${state.foe.life} lanterns, you ${state.player.life}. ` +
+    `Storm ${SUITS[state.storm].name}. Energy ${state.player.energy}. ` +
+    state.player.hand.map((c, i) => `${i + 1}: ${c.name}, power ${c.power}, cost ${c.cost}`).join('. ');
+}
+
+function afterPlay(who, played) {
+  if (!played) return;
+  const { card, preview } = played;
+  soundPlay(state.muted);
+  if (card.kind === 'guard' || card.kind === 'mend') soundGuard(state.muted);
+  else soundHit(state.muted, preview.damage >= 9);
+  burst(state, who === 'player' ? 150 : 1130, who === 'player' ? 150 : 560, SUITS[card.suit].lite, preview.chainNext >= 3 ? 44 : 22);
+  if (preview.chainNext >= 3) {
+    state.banner = `CHAIN ×${preview.chainNext}! ${card.name} lands for ${preview.damage}.`;
+    state.bannerUntil = performance.now() + 1500;
+  }
+  if (state.screen === 'win') soundWin(state.muted);
+  if (state.screen === 'loss') soundLoss(state.muted);
+  announce();
+}
+
+function tryPlay(index) {
+  if (state.screen !== 'play' || state.active !== 'player' || state.busy) return;
+  ensureAudio();
+  const played = playCard(state, 'player', index);
+  if (played) {
+    state.selected = Math.min(state.selected, Math.max(0, state.player.hand.length - 1));
+    afterPlay('player', played);
+  } else {
+    state.banner = 'Not enough energy for that card.';
+    state.bannerUntil = performance.now() + 1100;
+  }
+}
+
+function pressButton(id) {
+  ensureAudio();
+  if (id === 'start' || id === 'blitz') {
+    state = newDuel(seed + Math.floor(Math.random() * 100000), 0, id === 'blitz');
+    state.buttons = [];
+    startDuel(state);
+  } else if (id === 'end') {
+    endPlayerTurn(state, {
+      after: (ms, fn) => setTimeout(fn, ms),
+      onKeeperCard: (card) => afterPlay('foe', { card, preview: state.lastPlay.preview }),
+    });
+  } else if (id === 'next') {
+    const score = state.score;
+    state = newDuel(seed + 31 * (state.keeperIndex + 1), state.keeperIndex + 1, state.blitz);
+    state.buttons = [];
+    state.score = score;
+    startDuel(state);
+  } else if (id === 'again') {
+    state = newDuel(seed + Math.floor(Math.random() * 100000), state.screen === 'win' ? state.keeperIndex : state.keeperIndex, state.blitz);
+    state.buttons = [];
+    startDuel(state);
+  } else if (id === 'help-close') {
+    state.help = false;
+  }
+  announce();
+}
+
+canvas.addEventListener('pointermove', (event) => {
+  const p = toLogical(event);
+  state.hover = -1;
+  if (state.screen === 'play') {
+    cardRects(state).forEach((rect, i) => {
+      if (p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y - 24 && p.y <= rect.y + rect.h) state.hover = i;
+    });
+  }
+});
+
+canvas.addEventListener('pointerdown', (event) => {
+  const p = toLogical(event);
+  ensureAudio();
+  for (const b of state.buttons || []) {
+    if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) { pressButton(b.id); return; }
+  }
+  if (state.screen === 'play' && !state.help) {
+    const rects = cardRects(state);
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y - 24 && p.y <= r.y + r.h) { state.selected = i; tryPlay(i); return; }
+    }
+  }
+});
+
+window.addEventListener('keydown', (event) => {
+  const key = event.key.toLowerCase();
+  if (key === 'm') { state.muted = !state.muted; return; }
+  if (key === 'h') { state.help = !state.help; return; }
+  if (state.screen === 'title' && (key === 'enter' || key === ' ')) { pressButton('start'); return; }
+  if ((state.screen === 'win' || state.screen === 'loss') && key === 'enter') {
+    pressButton(state.screen === 'win' && state.keeperIndex < 2 ? 'next' : 'again');
+    return;
+  }
+  if (state.screen !== 'play') return;
+  if (key >= '1' && key <= '9') tryPlay(Number(key) - 1);
+  else if (key === 'arrowleft') state.selected = Math.max(0, state.selected - 1);
+  else if (key === 'arrowright') state.selected = Math.min(state.player.hand.length - 1, state.selected + 1);
+  else if (key === 'enter') tryPlay(state.selected);
+  else if (key === ' ' || key === 'e') { event.preventDefault(); pressButton('end'); }
+  else if (key === 'r') pressButton('again');
+});
+
+// Deterministic screenshot states: real game states, staged at the best
+// moment of the duel so the cover shows the whole argument at a glance.
+function stageShot(name) {
+  state = newDuel(7, 0, false);
+  state.buttons = [];
+  if (name === 'title') { state.screen = 'title'; return; }
+  startDuel(state);
+  if (name === 'play') {
+    // Mid-duel: two ember cards already chained, storm is leaf (ember +3),
+    // Keeper hurt, shields up, one card from a ×3 chain.
+    const pool = state.player.deck.concat(state.player.hand);
+    const pick = (cardName) => pool.find((c) => c.name === cardName);
+    state.storm = 'leaf';
+    state.turn = 4;
+    state.player.life = 31; state.player.shield = 6;
+    state.player.energy = 4; state.player.maxEnergy = 6;
+    state.foe.life = 24; state.foe.shield = 4;
+    state.foe.energy = 2; state.foe.maxEnergy = 6;
+    state.score = 640;
+    state.player.chainSuit = 'ember'; state.player.chainCount = 2; state.player.bestChain = 2;
+    state.player.hand = [pick('Emberfall'), pick('Tide Serpent'), pick('Briar Wall'), pick('Crystal Lancer'), pick('Kindle Saint')];
+    const foePool = state.foe.deck.concat(state.foe.hand);
+    const fpick = (cardName) => foePool.find((c) => c.name === cardName);
+    state.foe.hand = [fpick('Ninth Wave'), fpick('Granite Oath'), fpick('Thorn Wolf'), fpick('Moonlit Bath'), fpick('Rain Needle')];
+    state.table = [
+      { card: pick('Cinder Spark'), by: 'player', born: performance.now() },
+      { card: pick('Ember Fox'), by: 'player', born: performance.now() },
+    ];
+    state.log = [
+      'You play Ember Fox: 8 damage (storm beaten +3).',
+      'Keeper Brann plays Harbour Bell: +6 shield.',
+      'You play Cinder Spark: 6 damage (storm beaten +3).',
+      'Chain one more EMBER for +4.',
+    ];
+    state.banner = 'CHAIN ×2 — one more EMBER lands +4 and +3 storm!';
+    state.bannerUntil = performance.now() + 60000;
+    state.selected = 0;
+    state.player.deck = state.player.deck.slice(0, 19);
+    state.player.discard = state.table.map((e) => e.card);
+    state.foe.deck = state.foe.deck.slice(0, 21);
+    pushFloater(state, state.foe, '−8 lanterns', '#ff7a59');
+    burst(state, 720, 350, '#ffb347', 30);
+  } else if (name === 'win') {
+    state.turn = 7; state.score = 1480;
+    state.player.life = 19; state.player.damageDealt = 49; state.player.bestChain = 4;
+    state.foe.life = 0;
+    state.screen = 'win';
+  } else if (name === 'loss') {
+    state.turn = 8; state.score = 720;
+    state.player.life = 0; state.player.damageDealt = 29; state.player.bestChain = 3;
+    state.foe.life = 16;
+    state.screen = 'loss';
+  }
+}
+
+const shot = params.get('shot');
+if (shot) stageShot(shot);
+announce();
+window.__emberfall = { get state() { return state; }, tryPlay, pressButton };
+
+function frame(t) {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const scale = Math.min(rect.width / W, rect.height / H) * dpr;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#070b18';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(scale, 0, 0, scale, (canvas.width - W * scale) / 2, (canvas.height - H * scale) / 2);
+  if (state.blitz && state.screen === 'play' && state.active === 'player' && !state.busy && performance.now() > state.turnEndsAt) {
+    pressButton('end');
+  }
+  render(ctx, state, t);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
